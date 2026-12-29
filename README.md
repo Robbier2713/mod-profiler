@@ -20,6 +20,8 @@ Shows which of your GTA VI mods take how much time of each frame. It looks at th
 
 Only play in the story with the game in front counts. Menus, loading screens and time in other windows are skipped.
 
+The window has two themes, **Dark** and **Vice sunset**: pick one at the bottom left. Your choice is remembered.
+
 Prefer a console? Run `profile.cmd`, or `profile.cmd 60` for 60 seconds.
 
 **Use it in story mode only.** It pauses the game's threads for a few microseconds at a time to look at them, and an anti-cheat could take that for cheating.
@@ -62,6 +64,10 @@ cargo build --release
 copy target\release\mod-profiler.exe ..
 gui\build.cmd
 ```
+
+### Add a theme
+
+A theme is one file with colours and an optional banner. Copy `source\gui\Dark.xaml`, change it, name it in `build.cmd`, and give it a button in the panel `Themes` in `Window.xaml` with the file's name as `Tag`.
 
 ## Credit and AI notice
 

@@ -147,17 +147,37 @@ public class Gui
     Gui(string[] args)
     {
         extra = args; dir = Path.Combine(home, "reports"); Directory.CreateDirectory(dir);
-        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("Window.xaml")) win = (Window)XamlReader.Load(s);
-        win.SourceInitialized += delegate { int on = 1; DwmSetWindowAttribute(new WindowInteropHelper(win).Handle, 20, ref on, 4); };
+        win = (Window)Xaml("Window"); SetTheme(SavedTheme());
+        win.SourceInitialized += delegate { int on = 1; DwmSetWindowAttribute(new WindowInteropHelper(win).Handle, 20, ref on, 4); TitleBar(); };
+        foreach (RadioButton b in Get<Panel>("Themes").Children) { RadioButton x = b; x.IsChecked = (string)x.Tag == theme; x.Checked += delegate { SetTheme((string)x.Tag); try { File.WriteAllText(ThemeFile, theme); } catch (Exception) { } }; }
         Get<Button>("Go").Click += delegate { if (run == null) Start(); else Stop(); };
         Get<Button>("Folder").Click += delegate { Process.Start("explorer.exe", "\"" + dir + "\""); };
         Get<Button>("Raw").Click += delegate { raw = !raw; ShowRaw(); };
         Get<ItemsControl>("Sections").AddHandler(Button.ClickEvent, new RoutedEventHandler((o, e) => { Button b = e.OriginalSource as Button; Section s = b == null ? null : b.Tag as Section; if (s != null) s.Toggle(); }));
         Get<ListBox>("Reports").SelectionChanged += delegate { ShowReport(Get<ListBox>("Reports").SelectedItem as Report); };
+        win.SizeChanged += delegate { Get<ContentControl>("Top").Visibility = win.ActualHeight < 710 ? Visibility.Collapsed : Visibility.Visible; }; // a low window needs the room for the list of reports
         win.Activated += delegate { if (run == null) Refresh(null); }; // also shows reports that profile.cmd made
         win.Closing += delegate { if (run != null) Stop(); }; // the profiler then finishes by itself
         Say("Ready", "Press Start, then go to the game and play normally. You can also press Start before you start the game.");
         Refresh(null);
+    }
+
+    // A theme is a XAML file with the colours and the banner. To add one: put the file next to Window.xaml, name it in build.cmd, and
+    // give it a button in the panel "Themes" with the file's name as Tag. The choice is kept in theme.txt next to the program.
+    string theme; string ThemeFile { get { return Path.Combine(home, "theme.txt"); } }
+    static object Xaml(string name) { using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".xaml")) return s == null ? null : XamlReader.Load(s); }
+    string SavedTheme() { string t = ""; try { if (File.Exists(ThemeFile)) t = File.ReadAllText(ThemeFile).Trim(); } catch (Exception) { } return Get<Panel>("Themes").Children.Cast<RadioButton>().Any(b => (string)b.Tag == t) ? t : "Dark"; }
+    void SetTheme(string name)
+    {
+        if (name == theme) return; theme = name; ResourceDictionary d = (ResourceDictionary)Xaml(name);
+        win.Resources.MergedDictionaries.Clear(); win.Resources.MergedDictionaries.Add(d); TitleBar();
+    }
+    // Windows 11 can colour the title bar; older versions ignore this. Without "Caption" in the theme it stays Windows' own colour.
+    void TitleBar()
+    {
+        IntPtr h = new WindowInteropHelper(win).Handle; if (h == IntPtr.Zero) return;
+        object o = win.TryFindResource("Caption"); int c = -1; if (o is System.Windows.Media.Color) { System.Windows.Media.Color k = (System.Windows.Media.Color)o; c = k.R | k.G << 8 | k.B << 16; }
+        DwmSetWindowAttribute(h, 35, ref c, 4);
     }
 
     void Say(string state, string hint) { Get<TextBlock>("State").Text = state; TextBlock h = Get<TextBlock>("Hint"); h.Text = hint; h.Visibility = hint == "" ? Visibility.Collapsed : Visibility.Visible; }
@@ -183,7 +203,7 @@ public class Gui
     void Buttons()
     {
         Button b = Get<Button>("Go"); b.Content = run == null ? "Start" : "Stop"; b.IsEnabled = !stopping;
-        b.Background = run == null ? (System.Windows.Media.Brush)win.FindResource("Fill") : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0x38, 0x38));
+        b.SetResourceReference(Button.BackgroundProperty, run == null ? "Fill" : "Raised");
         foreach (string n in new[] { "S30", "S60", "S120" }) Get<RadioButton>(n).IsEnabled = run == null;
         Get<Border>("Track").Visibility = run == null ? Visibility.Collapsed : Visibility.Visible;
     }
