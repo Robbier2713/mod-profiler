@@ -20,7 +20,7 @@ Shows which of your GTA VI mods take how much time of each frame. It looks at th
 
 Only play in the story with the game in front counts. Menus, loading screens and time in other windows are skipped.
 
-The window has two themes, **Dark** and **Vice sunset**: pick one at the bottom left. Your choice is remembered.
+The window has two themes, **Vice sunset** (the default) and **Dark**: pick one at the bottom left. Your choice is remembered.
 
 Prefer a console? Run `profile.cmd`, or `profile.cmd 60` for 60 seconds.
 

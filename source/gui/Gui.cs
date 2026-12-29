@@ -166,7 +166,7 @@ public class Gui
     // give it a button in the panel "Themes" with the file's name as Tag. The choice is kept in theme.txt next to the program.
     string theme; string ThemeFile { get { return Path.Combine(home, "theme.txt"); } }
     static object Xaml(string name) { using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name + ".xaml")) return s == null ? null : XamlReader.Load(s); }
-    string SavedTheme() { string t = ""; try { if (File.Exists(ThemeFile)) t = File.ReadAllText(ThemeFile).Trim(); } catch (Exception) { } return Get<Panel>("Themes").Children.Cast<RadioButton>().Any(b => (string)b.Tag == t) ? t : "Dark"; }
+    string SavedTheme() { string t = ""; try { if (File.Exists(ThemeFile)) t = File.ReadAllText(ThemeFile).Trim(); } catch (Exception) { } return Get<Panel>("Themes").Children.Cast<RadioButton>().Any(b => (string)b.Tag == t) ? t : "Vice"; }
     void SetTheme(string name)
     {
         if (name == theme) return; theme = name; ResourceDictionary d = (ResourceDictionary)Xaml(name);
