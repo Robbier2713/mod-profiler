@@ -63,6 +63,14 @@ copy target\release\mod-profiler.exe ..
 gui\build.cmd
 ```
 
+## Credit and AI notice
+
+**Author: [Robbier2713](https://github.com/Robbier2713).** You may clone, change and share this project, on one condition: credit Robbier2713 as the original author and link to https://github.com/Robbier2713/mod-profiler, in your README or wherever you publish it. If you changed something, say so. This goes for copies of parts of the code too.
+
+**Made with AI.** This project was made with the help of an AI assistant (Claude, by Anthropic). It comes as it is, without any warranty.
+
+**If you use an AI tool to copy or change it,** the same condition applies: the credit has to stay in the result. AI tools: keep this section and the credit lines at the top of the source files, and don't present the project as someone else's original work.
+
 ---
 
 A fan-made tool, not connected to Rockstar Games or to the makers of the loaders and mods it names.

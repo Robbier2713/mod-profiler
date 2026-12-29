@@ -1,3 +1,4 @@
+// Mod Profiler by Robbier2713, https://github.com/Robbier2713/mod-profiler (made with the help of AI). Keep this credit in copies and changed versions.
 // Mod Profiler: which mod takes how much of each frame. Samples the game's threads from outside; adds nothing to the game.
 #![allow(non_snake_case, non_camel_case_types)]
 use std::{collections::{BTreeMap, HashMap}, ffi::c_void, io::{Read, Seek, SeekFrom, Write}, time::{Duration, Instant}};

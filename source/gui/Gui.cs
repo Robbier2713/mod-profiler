@@ -1,3 +1,4 @@
+// Mod Profiler by Robbier2713, https://github.com/Robbier2713/mod-profiler (made with the help of AI). Keep this credit in copies and changed versions.
 // The window for Mod Profiler. It starts mod-profiler.exe, shows how far it is, and shows its reports. It measures nothing itself.
 // Build it with build.cmd. Extra arguments are passed on to mod-profiler.exe (for a test on the dummy game: exe=<name> anywindow).
 using System;
