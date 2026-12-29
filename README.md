@@ -1,0 +1,68 @@
+# Mod Profiler
+
+Shows which of your GTA VI mods take how much time of each frame. It looks at the running game from outside: it adds nothing to the game and changes no files of it.
+
+## Use it
+
+1. Download the zip from the [latest release](../../releases/latest) and unpack it as a folder `ModProfiler` next to the loader's `native` folder:
+
+   ```
+   Release\
+     Suspect-Native-x.y.z.exe
+     native\
+     ModProfiler\
+       Mod Profiler.exe
+       mod-profiler.exe
+       profile.cmd
+   ```
+2. Open `Mod Profiler.exe` and press **Start**.
+3. Play normally. A sound tells you when it's done, and the report appears in the window. Reports are also saved as text in `ModProfiler\reports`.
+
+Only play in the story with the game in front counts. Menus, loading screens and time in other windows are skipped.
+
+Prefer a console? Run `profile.cmd`, or `profile.cmd 60` for 60 seconds.
+
+**Use it in story mode only.** It pauses the game's threads for a few microseconds at a time to look at them, and an anti-cheat could take that for cheating.
+
+## Read the report
+
+| Table | What it says |
+|---|---|
+| VISE mods | How long each mod holds up the game's script step, by VISE's own clock. The most reliable figure for these mods. |
+| ViceHook mods | How long each mod's script takes per frame. |
+| All mods, by sampling | Processor time on the game's own threads. A rough figure. |
+| Background work | Threads that mods run next to the game. This rarely slows the game. |
+
+- **A high number makes a mod a suspect, not proof.** Switch the mod off and compare the frame rate on the same save, at the same spot. Two equal runs can easily differ by 1 fps.
+- A lot of *waiting* is usually just a thread with nothing to do.
+- It can't see everything: a mod can also slow the game indirectly, for example by giving it more to draw.
+
+## What it works with
+
+Made for the Suspect-Native loader, and used with version 3.1.1, VISE 1.2.1 and its ViceHook. It finds VISE's and ViceHook's timings by their shape in memory, so a new version of either can break that table. The report then says so.
+
+For another loader, name the game's program and its log:
+
+```
+mod-profiler.exe 60 exe=larp.exe "log=C:\path\to\play.log" out=report.txt
+```
+
+The frame rate comes from lines like `29.4 fps, 34.0 ms/frame` in that log. Without them, costs are given in % of the time.
+
+## Time per Luau script
+
+VISE counts all Luau scripts as one mod. To split them up, put `script-times.luau` in `mods\scripts`, play for a while, and look for `SCRIPT-TIMES` in `mods\vise.log`. Take the file out again afterwards.
+
+## Build it
+
+The profiler is Rust without dependencies. The window is C#, built with the compiler that comes with Windows. In the folder `source`:
+
+```
+cargo build --release
+copy target\release\mod-profiler.exe ..
+gui\build.cmd
+```
+
+---
+
+A fan-made tool, not connected to Rockstar Games or to the makers of the loaders and mods it names.
