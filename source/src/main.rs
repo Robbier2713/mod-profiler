@@ -225,7 +225,7 @@ fn main() {
     let log = log.map(session_log); let mut log_at = log.as_ref().and_then(|l| std::fs::metadata(l).ok()).map_or(0, |m| m.len()); let mut fps: Vec<f64> = vec![]; let mut front = Instant::now(); let mut log_next = Instant::now(); let mut ticks = 0u64; use std::sync::atomic::Ordering::Relaxed; let note = hook_note(&p, &ms); let hk = note.map(|a| { let h = h as usize; std::thread::spawn(move || watch(h, a)) }); let mut vnext = Instant::now(); let mut was_away = true; let mut away = 0.0; let mut story = Story::new(!vc.at.is_empty() || note.is_some()); let mut menus = 0.0f64;
 
     let mut th: HashMap<u32, (H, u64, String)> = HashMap::new(); let mut busy: Vec<u32> = vec![]; let mut costs: BTreeMap<String, Cost> = BTreeMap::new(); let mut bases: HashMap<String, Kind> = HashMap::new();
-    let (mut rounds, mut samples, mut approx, mut held) = (0u64, 0u64, 0u64, 0f64); let mut maxheld = 0f64; let mut by_thread: HashMap<String, (u64, u64)> = HashMap::new(); let mut patched: HashMap<u64, bool> = HashMap::new();
+    let (mut rounds, mut samples, mut approx, mut held) = (0u64, 0u64, 0u64, 0f64); let mut maxheld = 0f64; let mut by_thread: HashMap<String, (u64, u64)> = HashMap::new(); let mut used: HashMap<u32, (u64, u64, f64)> = HashMap::new(); let mut patched: HashMap<u64, bool> = HashMap::new();
     let start = Instant::now(); let mut refresh = Instant::now() - Duration::from_secs(9); let mut span = 0.0f64; let mut warm = true;
     while span < secs && start.elapsed().as_secs_f64() < limit && !stopped() {
         if !any && !in_front(pid) { tell.say("away", span, secs); std::thread::sleep(Duration::from_millis(100)); away += 0.1; front = Instant::now(); was_away = true; WATCH.store(0, Relaxed); continue; }
@@ -246,7 +246,8 @@ fn main() {
             if let Some(e) = b.iter().rposition(|&c| c == b'\n') { log_at += e as u64 + 1; if front.elapsed().as_secs_f64() > 6.0 { for l in String::from_utf8_lossy(&b[..e]).lines() { if let Some(i) = l.find(" fps, ") { if l.contains("ms/frame") { if let Some(x) = l[..i].rsplit(' ').next().and_then(|x| x.parse::<f64>().ok()) { if x > 0.0 { fps.push(x); } } } } } } } } } }
         if busy.is_empty() { std::thread::sleep(Duration::from_millis(20)); continue; }
         let r0 = Instant::now(); rounds += 1;
-        for &t in &busy { let (th_h, _, tname) = &th[&t]; let mut c = Ctx { b: [0; 1232] }; c.b[0x30..0x34].copy_from_slice(&0x100003u32.to_le_bytes());
+        for &t in &busy { let (th_h, _, tname) = &th[&t]; let mut cy = 0; unsafe { QueryThreadCycleTime(*th_h, &mut cy); } let tsc = unsafe { std::arch::x86_64::_rdtsc() };
+            /* cycles, time, share left over */ let e = used.entry(t).or_insert((cy, tsc, 0.0)); let share = (cy.saturating_sub(e.0) as f64 / tsc.saturating_sub(e.1).max(1) as f64).min(1.0); e.0 = cy; e.1 = tsc; let mut c = Ctx { b: [0; 1232] }; c.b[0x30..0x34].copy_from_slice(&0x100003u32.to_le_bytes());
             let mut st = Stack { lo: 0, b: vec![0u8; 0x10000] }; let mut n = 0usize;
             let s0 = Instant::now();
             unsafe { if SuspendThread(*th_h) == u32::MAX { continue; }
@@ -259,7 +260,10 @@ fn main() {
             st.b.truncate(n); samples += 1;
             let mut r = [0u64; 16]; for i in 0..16 { r[i] = u64::from_le_bytes(c.b[0x78 + i * 8..0x80 + i * 8].try_into().unwrap()); }
             let ip = u64::from_le_bytes(c.b[0xF8..0x100].try_into().unwrap()); let mut exact = true; let fr = unwind(&mut p, &ms, ip, &mut r, &st, &mut exact);
-            let leaf = sysname(ip); let wait = ["NtWait", "ZwWait", "NtDelayExecution", "ZwDelayExecution", "NtRemoveIoCompletion", "ZwRemoveIoCompletion", "NtSignalAndWait", "ZwSignalAndWait", "NtUserMsgWait", "NtUserGetMessage", "NtUserWaitMessage", "NtAlertThread", "NtYield", "ZwYield"].iter().any(|w| leaf.starts_with(w));
+            let leaf = sysname(ip); let wait = ["NtWait", "ZwWait", "NtDelayExecution", "ZwDelayExecution", "NtRemoveIoCompletion", "ZwRemoveIoCompletion", "NtSignalAndWait", "ZwSignalAndWait", "NtUserMsgWait", "NtUserGetMessage", "NtUserWaitMessage", "NtAlertThread", "NtYield", "ZwYield"].iter().any(|w| leaf.starts_with(w))
+                // Reading from a device or pipe can be work or just waiting for data, and both look the same from here. So such a look counts
+                // as work only as often as the thread really used the processor since the look before.
+                || (leaf.len() > 2 && ["ReadFile", "WriteFile", "DeviceIoControlFile", "FsControlFile"].contains(&&leaf[2..]) && { let e = used.get_mut(&t).unwrap(); e.2 += share; if e.2 >= 1.0 { e.2 -= 1.0; false } else { true } });
             let bt = by_thread.entry(tname.clone()).or_default(); if wait { bt.1 += 1 } else { bt.0 += 1 }
             // The owner is the innermost mod in the call chain. A hook that is merely wrapped around the game's own function
             // isn't charged for that function: it can be told by the function's patched first bytes.
