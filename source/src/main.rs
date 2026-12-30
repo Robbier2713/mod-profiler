@@ -169,17 +169,34 @@ fn watch(h: usize, a: u64) -> Hooked { use std::sync::atomic::Ordering::Relaxed;
 
 // Menus, loading screens and the pause menu cost different things than playing, so they aren't measured. They are told by the game's
 // script steps: those only run in the story. VISE's table shows them, or else ViceHook's note; with neither, everything counts.
-// Right after a load the mods still set themselves up, so 20 s more are left out then, and 2 s after a pause.
-struct Story { last: u64, moved: Instant, seen: bool, idle: bool, from: Instant, next: Instant, known: bool, first: bool }
-impl Story { fn new(known: bool) -> Self { let n = Instant::now(); Story { last: u64::MAX, moved: n, seen: false, idle: false, from: n, next: n, known, first: true } }
+// Right after the story first loads the mods still set themselves up, so 20 s more are left out then, and 2 s after any other stop.
+// A later load looks the same as a long look at the map from here. The map is far more common, so both get the 2 s.
+struct Story { last: u64, call: Instant, still: f64, seen: bool, idle: bool, from: Instant, next: Instant, known: bool, first: bool }
+impl Story { fn new(known: bool, ran: bool) -> Self { let n = Instant::now(); Story { last: u64::MAX, call: n, still: 0.0, seen: false, idle: false, from: n, next: n, known, first: !ran } }
     fn on(&mut self, p: &Proc, vc: &Clock) -> bool { if !self.known { return true; } let now = Instant::now();
         if now >= self.next { self.next = now + Duration::from_millis(100);
             let s = if vc.at.is_empty() { SCRIPTS.load(std::sync::atomic::Ordering::Relaxed) } else { vc.at.iter().filter_map(|(a, _)| p.read(a + 72, 4)).map(|b| u32a(&b, 0) as u64).fold(7u64, |h, x| h.wrapping_mul(131).wrapping_add(x)) };
-            let gap = (now - self.moved).as_secs_f64();
-            if self.last == u64::MAX { self.last = s; }
-            else if s != self.last { self.last = s; if self.idle { self.from = now + Duration::from_secs(if self.first || gap > 15.0 { 20 } else { 2 }); } self.idle = false; self.first = false; self.seen = true; self.moved = now; }
-            else if gap > 1.0 { self.idle = true; } }
-        self.seen && !self.idle && now >= self.from } }
+            self.step(now, s); }
+        self.plays(now) }
+    fn plays(&self, now: Instant) -> bool { self.seen && !self.idle && now >= self.from }
+    // This isn't called while another window is in front, so a long time between two calls counts as 0.25 s at most.
+    fn step(&mut self, now: Instant, s: u64) { let dt = (now - self.call).as_secs_f64().min(0.25); self.call = now;
+        if self.last == u64::MAX { self.last = s; }
+        else if s != self.last { self.last = s; if self.idle { self.from = now + Duration::from_secs(if self.first { 20 } else { 2 }); } self.idle = false; self.first = false; self.seen = true; self.still = 0.0; }
+        else { self.still += dt; if self.still > 1.0 { self.idle = true; } } } }
+
+#[cfg(test)] mod tests { use super::*;
+    // Plays a list of (seconds, game in front, story running) and gives the seconds that would be measured.
+    fn run(ran: bool, plan: &[(f64, bool, bool)]) -> f64 { let mut s = Story::new(true, ran); let mut now = s.call; let (mut n, mut got) = (0u64, 0.0);
+        for &(secs, front, runs) in plan { for _ in 0..(secs * 10.0) as u32 { now += Duration::from_millis(100); if runs { n += 1; } if front { s.step(now, n); if s.plays(now) { got += 0.1; } } } } got }
+    #[test] fn already_playing() { let x = run(true, &[(30.0, true, true)]); assert!(x > 29.0, "{x}"); }
+    #[test] fn start_from_a_paused_game() { let x = run(true, &[(10.0, false, false), (3.0, true, false), (30.0, true, true)]); assert!(x > 27.0 && x < 29.0, "{x}"); }
+    #[test] fn looking_at_the_bar_all_the_time() { let x = run(true, &[(20.0, false, false), (2.0, true, false), (15.0, true, true), (20.0, false, false), (2.0, true, false), (15.0, true, true), (40.0, false, false), (2.0, true, false), (15.0, true, true)]); assert!(x > 36.0 && x < 41.0, "{x}"); }
+    #[test] fn first_load_is_left_out() { let x = run(false, &[(30.0, true, false), (30.0, true, true)]); assert!(x > 9.0 && x < 11.0, "{x}"); }
+    #[test] fn two_minutes_in_the_map() { let x = run(true, &[(5.0, false, false), (120.0, true, false), (30.0, true, true)]); assert!(x > 27.0 && x < 29.0, "{x}"); }
+    #[test] fn the_map_halfway() { let x = run(true, &[(10.0, true, true), (60.0, true, false), (30.0, true, true)]); assert!(x > 37.0 && x < 40.0, "{x}"); }
+    #[test] fn a_menu_never_counts() { let x = run(true, &[(40.0, true, false)]); assert!(x == 0.0, "{x}"); }
+}
 
 // For the window (the "gui" argument): it says what is going on, as lines that start with @, and stops when asked. The window must not
 // just end this program: that could happen while one of the game's threads is paused, and that thread would then never go on.
@@ -222,14 +239,14 @@ fn main() {
     println!("Found the game (pid {pid}) with {mods} mod files loaded. I need {secs:.0} seconds of normal play: only time in the story with the game in front counts, not menus or loading."); let _ = std::io::stdout().flush();
     let mut ex: Vec<(u64, String)> = vec![]; for d in ["ntdll.dll", "win32u.dll", "kernelbase.dll", "kernel32.dll", "user32.dll", "dxgi.dll", "d3d12.dll", "d3d11.dll", "xinput1_4.dll", "hid.dll", "ws2_32.dll", "ucrtbase.dll", "msvcrt.dll", "vcruntime140.dll", "winmm.dll", "gdi32.dll"] { ex.extend(exports(d)); } ex.sort();
     let sysname = |a: u64| { let i = ex.partition_point(|e| e.0 <= a); if i > 0 && a - ex[i - 1].0 < 0x3000 { ex[i - 1].1.clone() } else { String::new() } };
-    let log = log.map(session_log); let mut log_at = log.as_ref().and_then(|l| std::fs::metadata(l).ok()).map_or(0, |m| m.len()); let mut fps: Vec<f64> = vec![]; let mut front = Instant::now(); let mut log_next = Instant::now(); let mut ticks = 0u64; use std::sync::atomic::Ordering::Relaxed; let note = hook_note(&p, &ms); let hk = note.map(|a| { let h = h as usize; std::thread::spawn(move || watch(h, a)) }); let mut vnext = Instant::now(); let mut was_away = true; let mut away = 0.0; let mut story = Story::new(!vc.at.is_empty() || note.is_some()); let mut menus = 0.0f64;
+    let log = log.map(session_log); let mut log_at = log.as_ref().and_then(|l| std::fs::metadata(l).ok()).map_or(0, |m| m.len()); let mut fps: Vec<f64> = vec![]; let mut front = Instant::now(); let mut log_next = Instant::now(); let mut ticks = 0u64; use std::sync::atomic::Ordering::Relaxed; let note = hook_note(&p, &ms); let hk = note.map(|a| { let h = h as usize; std::thread::spawn(move || watch(h, a)) }); let mut vnext = Instant::now(); let mut was_away = true; let mut away = 0.0; let mut story = Story::new(!vc.at.is_empty() || note.is_some(), age(h) > 120.0 && vc.at.iter().any(|(a, _)| slot(&p, *a).map_or(false, |x| x.1 == 120))); let mut menus = 0.0f64;
 
     let mut th: HashMap<u32, (H, u64, String)> = HashMap::new(); let mut busy: Vec<u32> = vec![]; let mut costs: BTreeMap<String, Cost> = BTreeMap::new(); let mut bases: HashMap<String, Kind> = HashMap::new();
     let (mut rounds, mut samples, mut approx, mut held) = (0u64, 0u64, 0u64, 0f64); let mut maxheld = 0f64; let mut by_thread: HashMap<String, (u64, u64)> = HashMap::new(); let mut used: HashMap<u32, (u64, u64, f64)> = HashMap::new(); let mut patched: HashMap<u64, bool> = HashMap::new();
     let start = Instant::now(); let mut refresh = Instant::now() - Duration::from_secs(9); let mut span = 0.0f64; let mut warm = true;
     while span < secs && start.elapsed().as_secs_f64() < limit && !stopped() {
         if !any && !in_front(pid) { tell.say("away", span, secs); std::thread::sleep(Duration::from_millis(100)); away += 0.1; front = Instant::now(); was_away = true; WATCH.store(0, Relaxed); continue; }
-        if !story.on(&p, &vc) { tell.say("menu", span, secs); WATCH.store(3, Relaxed); if unsafe { WaitForSingleObject(h, 20) } == 0 { println!("The game closed."); break; } menus += 0.02; front = Instant::now(); was_away = true; continue; }
+        if !story.on(&p, &vc) { tell.say(if story.seen && !story.idle { "soon" } else { "menu" }, span, secs); WATCH.store(3, Relaxed); if unsafe { WaitForSingleObject(h, 20) } == 0 { println!("The game closed."); break; } menus += 0.02; front = Instant::now(); was_away = true; continue; }
         WATCH.store(1, Relaxed); tell.say("measure", span, secs);
         if was_away { vc.skip(&p); was_away = false; vnext = Instant::now(); } else if vnext.elapsed().as_secs_f64() > 0.7 { vc.poll(&p); vnext = Instant::now(); }
         if unsafe { WaitForSingleObject(h, 0) } == 0 { println!("The game closed."); break; }

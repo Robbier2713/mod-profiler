@@ -16,9 +16,9 @@ Shows which of your GTA VI mods take how much time of each frame. It looks at th
        profile.cmd
    ```
 2. Open `Mod Profiler.exe` and press **Start**.
-3. Play normally. A sound tells you when it's done, and the report appears in the window. Reports are also saved as text in `ModProfiler\reports`.
+3. Go back to the game and play normally. One sound tells you when recording starts, another when it's done, and the report appears in the window. Reports are also saved as text in `ModProfiler\reports`.
 
-Only play in the story with the game in front counts. Menus, loading screens and time in other windows are skipped.
+Only play in the story with the game in front counts. Menus, the map, loading screens and time in other windows are skipped, and the progress bar stands still then. Recording goes on 2 seconds after you play again, or 20 seconds after the first load of a session, while the mods still set themselves up.
 
 The window has two themes, **Vice sunset** (the default) and **Dark**: pick one at the bottom left. Your choice is remembered.
 

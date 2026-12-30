@@ -135,7 +135,7 @@ public class Gui
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr w, int what, ref int value, int size);
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     readonly string home = AppDomain.CurrentDomain.BaseDirectory, dir; readonly string[] extra;
-    readonly Window win; Process run; string outFile, said = ""; bool stopping, raw; List<string> known = new List<string>();
+    readonly Window win; Process run; string outFile, said = ""; bool stopping, raw, heard; List<string> known = new List<string>();
     T Get<T>(string n) where T : class { return (T)win.FindName(n); }
 
     [STAThread] public static void Main(string[] args)
@@ -186,7 +186,7 @@ public class Gui
     {
         string exe = Path.Combine(home, "mod-profiler.exe"); if (!File.Exists(exe)) { Say("mod-profiler.exe is missing", "It has to be in the same folder as this window's program."); return; }
         string secs = Get<RadioButton>("S30").IsChecked == true ? "30" : Get<RadioButton>("S120").IsChecked == true ? "120" : "60";
-        outFile = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", Inv) + ".txt"); said = ""; stopping = false;
+        outFile = Path.Combine(dir, DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", Inv) + ".txt"); said = ""; stopping = false; heard = false;
         List<string> a = new List<string> { secs, "gui", "log=" + Path.GetFullPath(Path.Combine(home, @"..\native\logs")), "out=" + outFile }; a.AddRange(extra);
         ProcessStartInfo i = new ProcessStartInfo(exe, string.Join(" ", a.Select(x => "\"" + x + "\""))) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8, WorkingDirectory = home };
         Process p;
@@ -215,11 +215,14 @@ public class Gui
         if (stopping) return;
         string[] w = line.Substring(1).Split(' '); double done = 0, all = 1; if (w.Length > 2) { double.TryParse(w[1], NumberStyles.Float, Inv, out done); double.TryParse(w[2], NumberStyles.Float, Inv, out all); }
         string far = Math.Floor(done) + " of " + all + " s measured. "; Bar(all > 0 ? done / all : 0);
+        Get<Border>("Done").Opacity = w[0] == "measure" ? 1 : 0.45; // paler while it stands still
         if (w[0] == "nogame") Say("Waiting for the game to start", "Start it as usual.");
         else if (w[0] == "mods") Say("Waiting for the mods to load", "You can keep playing.");
-        else if (w[0] == "away") Say("Go back to the game", far + "Time with another window in front doesn't count.");
-        else if (w[0] == "menu") Say("Waiting until you play", far + "Menus, loading and pauses don't count.");
-        else if (w[0] == "measure") Say("Measuring", far + "Keep playing. A sound tells you when it's done.");
+        else if (w[0] == "away") Say("Paused: go back to the game", far + "The bar only moves while the game is in front. A sound tells you when it's done.");
+        else if (w[0] == "menu") Say("Paused until you play", far + "The bar doesn't move during menus, loading and pauses.");
+        else if (w[0] == "soon") Say("Starting in a moment", far + "The first seconds after loading or a pause don't count. Keep playing.");
+        else if (w[0] == "measure" && !heard) { heard = true; System.Media.SystemSounds.Asterisk.Play(); } // with one screen, this tells that it records
+        if (w[0] == "measure") Say("Measuring", far + "Keep playing. A sound tells you when it's done.");
     }
 
     void Finished()
